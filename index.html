@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>DAYtzy Sound Merge</title>
+<style>
+body {
+  background:#0f172a;
+  color:white;
+  font-family:Arial;
+  text-align:center;
+  padding:30px;
+}
+.box {
+  max-width:400px;
+  margin:auto;
+  background:#1e293b;
+  padding:20px;
+  border-radius:15px;
+}
+input, button {
+  width:100%;
+  margin:10px 0;
+  padding:10px;
+  border-radius:8px;
+  border:none;
+}
+button {
+  background:#ef4444;
+  color:white;
+  font-weight:bold;
+}
+</style>
+</head>
+<body>
+
+<div class="box">
+<h2>🎧 DAYtzy Sound Editor</h2>
+
+<input type="file" id="audio1" accept="audio/*">
+<input type="file" id="audio2" accept="audio/*">
+
+<button onclick="mergeAudio()">Gabungkan Sound</button>
+
+<a id="download" style="display:none;color:#22c55e;">Download Hasil</a>
+</div>
+
+<script>
+async function mergeAudio(){
+  const a1 = document.getElementById("audio1").files[0];
+  const a2 = document.getElementById("audio2").files[0];
+
+  if(!a1 || !a2){
+    alert("Upload 2 audio dulu!");
+    return;
+  }
+
+  const ctx = new AudioContext();
+
+  const b1 = await ctx.decodeAudioData(await a1.arrayBuffer());
+  const b2 = await ctx.decodeAudioData(await a2.arrayBuffer());
+
+  const output = ctx.createBuffer(
+    b1.numberOfChannels,
+    b1.length + b2.length,
+    b1.sampleRate
+  );
+
+  for(let i=0;i<b1.numberOfChannels;i++){
+    output.getChannelData(i).set(b1.getChannelData(i),0);
+    output.getChannelData(i).set(b2.getChannelData(i),b1.length);
+  }
+
+  const wav = bufferToWave(output);
+  const url = URL.createObjectURL(wav);
+
+  const link = document.getElementById("download");
+  link.href = url;
+  link.download = "DAYtzy-merged.wav";
+  link.style.display="block";
+  link.innerText="⬇ Download Audio";
+}
+
+function bufferToWave(buffer){
+  let length = buffer.length * buffer.numberOfChannels * 2 + 44;
+  let arr = new ArrayBuffer(length);
+  let view = new DataView(arr);
+  let offset = 0;
+
+  function writeString(s){
+    for(let i=0;i<s.length;i++) view.setUint8(offset++, s.charCodeAt(i));
+  }
+
+  writeString("RIFF");
+  view.setUint32(offset, length-8, true); offset+=4;
+  writeString("WAVEfmt ");
+  view.setUint32(offset, 16, true); offset+=4;
+  view.setUint16(offset, 1, true); offset+=2;
+  view.setUint16(offset, buffer.numberOfChannels, true); offset+=2;
+  view.setUint32(offset, buffer.sampleRate, true); offset+=4;
+  view.setUint32(offset, buffer.sampleRate*4, true); offset+=4;
+  view.setUint16(offset, 4, true); offset+=2;
+  view.setUint16(offset, 16, true); offset+=2;
+  writeString("data");
+  view.setUint32(offset, length-44, true); offset+=4;
+
+  for(let i=0;i<buffer.length;i++){
+    for(let ch=0;ch<buffer.numberOfChannels;ch++){
+      let sample = buffer.getChannelData(ch)[i];
+      view.setInt16(offset, sample*32767, true);
+      offset+=2;
+    }
+  }
+
+  return new Blob([view], {type:"audio/wav"});
+}
+</script>
+
+</body>
+</html>
